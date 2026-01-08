@@ -30,7 +30,8 @@ INSTALLED_APPS = [
     'idempotencykey',
     'api_errors',
     'audit',
-    'product_defenation'
+    'product_defenation',
+    'authentication'
 ]
 
 SWAGGER_SETTINGS = {
@@ -149,9 +150,10 @@ CORS_ALLOWED_ORIGINS = [
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.BasicAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
+
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
     ),
     "EXCEPTION_HANDLER": "api_errors.exception_handler.exception_handler",
     'EXCEPTION_HANDLERR': 'utils.exception_handler.custom_exception_handler'
@@ -160,6 +162,8 @@ REST_FRAMEWORK = {
     # ],
     # 'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     # 'PAGE_SIZE': 10,
+
+
 }
 
 CORS_ALLOW_HEADERS = [

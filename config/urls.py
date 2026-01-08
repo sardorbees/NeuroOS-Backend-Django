@@ -40,6 +40,7 @@ urlpatterns = [
     path("api/data_model/", include('data_model.urls')),
     path("api/finance/", include('finance.urls')),
     path("api/ledger_wallet/", include('ledger_wallet.urls')),
-    path("api/v1/auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("api/v1/auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    # path("api/v1/auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
+    # path("api/v1/auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path('api/v1/auth/', include('authentication.urls')),
 ]
