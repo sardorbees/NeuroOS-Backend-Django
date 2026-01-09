@@ -1,7 +1,9 @@
 # models.py
 import uuid
+
 from django.db import models
 from django.utils import timezone
+
 
 class User(models.Model):
     ROLE_CHOICES = [
@@ -19,15 +21,27 @@ class User(models.Model):
     telegram_id = models.BigIntegerField(primary_key=True)
     username = models.TextField(blank=True, null=True)
     full_name = models.TextField(blank=True, null=True)
-    role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='executor')
-    balance_available = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, blank=True, default='executor')
+    balance_available = models.DecimalField(max_digits=18, decimal_places=2, blank=True, default=0)
     balance_pending = models.DecimalField(max_digits=18, decimal_places=2, default=0)
-    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='offline')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, blank=True, default='offline')
     skills = models.JSONField(blank=True, null=True)  # <-- исправлено
     created_at = models.DateTimeField(default=timezone.now)
+    phone_number = models.TextField()
 
     def __str__(self):
         return f"{self.full_name or self.username} ({self.telegram_id})"
+
+    @classmethod
+    def get_by_phone_number(cls, phone_number: str):
+        return cls.objects.filter(phone_number=phone_number).first()
+
+    @classmethod
+    def get_telegram_id_by_phone_number(cls, phone_number: str):
+        user = cls.objects.filter(phone_number=phone_number).first()
+        if not user:
+            return None
+        return user.telegram_id
 
 
 class Task(models.Model):
@@ -67,7 +81,8 @@ class Withdrawal(models.Model):
     amount = models.DecimalField(max_digits=18, decimal_places=2)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='requested')
     requested_at = models.DateTimeField(default=timezone.now)
-    reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='withdrawals_reviewed')
+    reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='withdrawals_reviewed')
     reviewed_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     rejected_at = models.DateTimeField(null=True, blank=True)
@@ -100,8 +115,10 @@ class Ledger(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ledger_entries')
     amount = models.DecimalField(max_digits=18, decimal_places=2)
     type = models.CharField(max_length=20, choices=TYPE_CHOICES)
-    reference_task = models.ForeignKey(Task, null=True, blank=True, on_delete=models.SET_NULL, related_name='ledger_entries')
-    reference_withdrawal = models.ForeignKey(Withdrawal, null=True, blank=True, on_delete=models.SET_NULL, related_name='ledger_entries')
+    reference_task = models.ForeignKey(Task, null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name='ledger_entries')
+    reference_withdrawal = models.ForeignKey(Withdrawal, null=True, blank=True, on_delete=models.SET_NULL,
+                                             related_name='ledger_entries')
     created_at = models.DateTimeField(default=timezone.now)
     meta = models.JSONField(blank=True, null=True)  # <-- исправлено
 

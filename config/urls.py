@@ -7,8 +7,8 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 from tasks.views import TelegramAuthView
-
-...
+from django.contrib import admin
+from django.urls import path, include
 
 schema_view = get_schema_view(
    openapi.Info(
@@ -22,17 +22,31 @@ schema_view = get_schema_view(
    public=True,
    permission_classes=(permissions.AllowAny,),
 )
-from django.contrib import admin
-from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('swagger<format>/', schema_view.without_ui(cache_timeout=0), name='schema-json'),
     path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
+
+    # Auth
     path("api/v1/auth/telegram", TelegramAuthView.as_view(), name="auth_telegram"),
     path("api/v1/auth/refresh", TokenRefreshView.as_view(), name="token_refresh"),
+    path('api/v1/auth/', include('authentication.urls')),
+
+    # Core Apps (V1)
     path("api/v1/", include('tasks.urls')),
     path("api/v1/", include('wallet.urls')),
     path("api/v1/", include('news.urls')),
+
+    # Support Apps
+    path("api/v1/product_defenation/", include('product_defenation.urls')),
+    path("api/v1/audit/", include('audit.urls')),
+    path("api/v1/api_errors/", include('api_errors.urls')),
+    path("api/v1/idempotencykey/", include('idempotencykey.urls')),
+    path("api/v1/concurrency/", include('concurrency.urls')),
+    path("api/v1/order/", include('order.urls')),
+    path("api/v1/data_model/", include('data_model.urls')),
+    path("api/v1/finance/", include('finance.urls')),
+    path("api/v1/ledger_wallet/", include('ledger_wallet.urls')),
 ]

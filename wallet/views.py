@@ -72,4 +72,3 @@ class AdminWithdrawalRejectView(APIView):
             return Response({"code": "INVALID_STATE", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             return Response({"code": "ERROR", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
