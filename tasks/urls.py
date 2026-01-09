@@ -1,9 +1,13 @@
 from django.urls import path
-from .views import TaskCreateView, TaskListView, TaskUpdateView, TaskDeleteView
+from .views import (
+    TaskFeedView, TaskTakeView, TaskSubmitView, 
+    SystemTaskCreateView, AdminTaskReviewView
+)
 
 urlpatterns = [
-    path('tasks/', TaskListView.as_view(), name='task-list'),
-    path('tasks/create/', TaskCreateView.as_view(), name='task-create'),
-    path('tasks/<int:pk>/update/', TaskUpdateView.as_view(), name='task-update'),
-    path('tasks/<int:pk>/delete/', TaskDeleteView.as_view(), name='task-delete'),
+    path('tasks/feed', TaskFeedView.as_view(), name='task-feed'),
+    path('tasks/<uuid:id>/take', TaskTakeView.as_view(), name='task-take'),
+    path('tasks/<uuid:id>/submit', TaskSubmitView.as_view(), name='task-submit'),
+    path('system/tasks', SystemTaskCreateView.as_view(), name='system-tasks'),
+    path('admin/tasks/<uuid:id>/review', AdminTaskReviewView.as_view(), name='admin-task-review'),
 ]

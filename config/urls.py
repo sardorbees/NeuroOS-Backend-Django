@@ -6,6 +6,7 @@ from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
+from tasks.views import TelegramAuthView
 
 ...
 
@@ -29,17 +30,8 @@ urlpatterns = [
     path('swagger<format>/', schema_view.without_ui(cache_timeout=0), name='schema-json'),
     path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
-    path("api/wallet/", include('wallet.urls')),
-    path("api/product_defenation/", include('product_defenation.urls')),
-    path("api/audit/", include('audit.urls')),
-    path("api/api_errors/", include('api_errors.urls')),
-    path("api/idempotencykey/", include('idempotencykey.urls')),
-    path("api/concurrency/", include('concurrency.urls')),
-    path("api/order/", include('order.urls')),
-    path("api/tasks/", include('tasks.urls')),
-    path("api/data_model/", include('data_model.urls')),
-    path("api/finance/", include('finance.urls')),
-    path("api/ledger_wallet/", include('ledger_wallet.urls')),
-    path("api/v1/auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("api/v1/auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("api/v1/auth/telegram", TelegramAuthView.as_view(), name="auth_telegram"),
+    path("api/v1/auth/refresh", TokenRefreshView.as_view(), name="token_refresh"),
+    path("api/v1/", include('tasks.urls')),
+    path("api/v1/", include('wallet.urls')),
 ]

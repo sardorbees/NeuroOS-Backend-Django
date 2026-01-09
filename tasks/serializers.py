@@ -11,6 +11,6 @@ class UserSerializer(serializers.ModelSerializer):
 class TaskSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
-        fields = ['id', 'title', 'description', 'created_by', 'assigned_to', 'created_at', 'updated_at']
+        fields = ['id', 'title', 'description', 'price', 'state', 'created_by', 'assigned_to', 'deadline_at', 'created_at', 'updated_at']
         read_only_fields = ['created_by', 'created_at', 'updated_at']
         ref_name = 'sdkfbgjbdfjgjdfddd'

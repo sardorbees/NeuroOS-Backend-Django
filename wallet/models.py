@@ -13,12 +13,12 @@ class Wallet(models.Model):
         related_name="wallet",
     )
     balance_available = models.DecimalField(
-        max_digits=12,
+        max_digits=18,
         decimal_places=2,
         default=0,
     )
     balance_pending = models.DecimalField(
-        max_digits=12,
+        max_digits=18,
         decimal_places=2,
         default=0,
     )
@@ -45,52 +45,55 @@ class Withdrawal(models.Model):
     ]
 
     wallet = models.ForeignKey(Wallet, on_delete=models.CASCADE, related_name="withdrawals")
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REQUESTED)
-    created_at = models.DateTimeField(auto_now_add=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
     reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    meta = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"Withdrawal({self.id}, {self.status})"
 
 
 class Ledger(models.Model):
+    TYPE_TASK_HOLD = "task_hold"
+    TYPE_TASK_RELEASE = "task_release"
     TYPE_WITHDRAW_HOLD = "withdraw_hold"
     TYPE_WITHDRAW_RELEASE = "withdraw_release"
     TYPE_WITHDRAW_PAID = "withdraw_paid"
+    TYPE_ADMIN_CORRECTION = "admin_correction"
 
     TYPE_CHOICES = [
+        (TYPE_TASK_HOLD, "Task Hold"),
+        (TYPE_TASK_RELEASE, "Task Release"),
         (TYPE_WITHDRAW_HOLD, "Withdraw Hold"),
         (TYPE_WITHDRAW_RELEASE, "Withdraw Release"),
-        (TYPE_WITHDRAW_PAID, "Withdraw Paid"),
-    ]
-
-    wallet = models.ForeignKey(Wallet, on_delete=models.CASCADE, related_name="ledger")
-    withdrawal = models.ForeignKey(Withdrawal, on_delete=models.CASCADE, null=True, blank=True)
-    type = models.CharField(max_length=30, choices=TYPE_CHOICES)
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-class WalletHistory(models.Model):
-    TRANSACTION_TYPES = [
-        ('task_hold', 'Task Hold'),
-        ('task_release', 'Task Release'),
-        ('withdraw_hold', 'Withdraw Hold'),
-        ('withdraw_release', 'Withdraw Release'),
-        ('withdraw_paid', 'Withdraw Paid'),
-        ('admin_correction', 'Admin Correction'),
+        (TYPE_WITHDRAW_PAID, "Withdraw Paid (Audit)"),
+        (TYPE_ADMIN_CORRECTION, "Admin Correction"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, related_name='wallet_history', on_delete=models.CASCADE)
-    type = models.CharField(max_length=30, choices=TRANSACTION_TYPES)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="wallet_ledger_entries")
     amount = models.DecimalField(max_digits=18, decimal_places=2)
-    created_at = models.DateTimeField(auto_now_add=True)
+    type = models.CharField(max_length=30, choices=TYPE_CHOICES)
     reference_task_id = models.UUIDField(null=True, blank=True)
     reference_withdrawal_id = models.UUIDField(null=True, blank=True)
-    meta = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    meta = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            # Section 11.2: partial unique index for task_hold
+            models.UniqueConstraint(
+                fields=['reference_task_id'],
+                condition=models.Q(type='task_hold'),
+                name='unique_task_hold_sot'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.type} | {self.amount} | {self.user}"

@@ -1,6 +1,6 @@
 import pytest
-from tasks.models import Task, TaskHold, TaskState
-from tasks.services import take_task, TaskHoldAlreadyExists
+from apps.task_state_machine.tasks.models import Task, TaskHold, TaskState
+from apps.task_state_machine.tasks.services import take_task, TaskHoldAlreadyExists
 
 
 @pytest.mark.django_db(transaction=True)

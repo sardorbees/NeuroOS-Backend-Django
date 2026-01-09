@@ -5,7 +5,10 @@ from tasks.models import Task  # обязательно правильное и�
 from wallet.models import Withdrawal, Ledger
 
 def log_audit(user, action_type, meta):
-    AuditLog.objects.create(user=user, action_type=action_type, meta=meta)
+    import json
+    # Ensure meta is JSON-serializable (converts UUIDs to strings)
+    meta_json = json.loads(json.dumps(meta, default=str))
+    AuditLog.objects.create(user=user, action_type=action_type, meta=meta_json)
 
 @receiver(post_save, sender=Task)
 def task_post_save(sender, instance, created, **kwargs):

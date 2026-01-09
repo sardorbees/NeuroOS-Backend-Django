@@ -1,6 +1,6 @@
 import pytest
 from rest_framework.test import APIClient
-from tasks.models import Task, TaskState
+from apps.task_state_machine.tasks.models import Task, TaskState
 
 
 @pytest.mark.django_db

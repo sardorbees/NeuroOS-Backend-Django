@@ -1,81 +1,106 @@
-from django.utils.deprecation import MiddlewareMixin
-from rest_framework.response import Response
+from django.utils import timezone
+from django.http import JsonResponse
 from .models import IdempotencyKey
 from .utils import calculate_request_hash
 import json
-from rest_framework import status
+from datetime import timedelta
+from rest_framework_simplejwt.authentication import JWTAuthentication
 
-class IdempotencyMiddleware(MiddlewareMixin):
+class IdempotencyMiddleware:
     """
-    Middleware для проверки Idempotency-Key на всех POST/PUT/PATCH запросах.
-    Работает с DRF Response.
+    Middleware for centralized idempotency handling as per Section 12 of the spec.
     """
 
-    HEADER_NAME = 'HTTP_IDEMPOTENCY_KEY'  # Django автоматически делает заголовки верхнего регистра + HTTP_
+    def __init__(self, get_response):
+        self.get_response = get_response
 
-    def process_request(self, request):
-        # Работает только для POST/PUT/PATCH
-        if request.method not in ('POST', 'PUT', 'PATCH'):
-            return None
+    def __call__(self, request):
+        if request.method not in ('POST', 'PATCH', 'PUT'):
+            return self.get_response(request)
 
-        key_value = request.META.get(self.HEADER_NAME)
+        key_value = request.headers.get('Idempotency-Key')
         if not key_value:
-            return None  # Ключ не передан → идем дальше
+            return self.get_response(request)
 
-        user = getattr(request, 'user', None)
-        if not user or not user.is_authenticated:
-            return None  # Можно сделать блокировку для анонимных, если нужно
+        # Force authentication for JWT if not already authenticated
+        if not request.user.is_authenticated:
+            try:
+                auth = JWTAuthentication().authenticate(request)
+                if auth:
+                    request.user, _ = auth
+            except Exception:
+                pass
 
-        # Парсим тело запроса
+        if not request.user.is_authenticated:
+            return self.get_response(request)
+
+        # Normalize body for hashing
         try:
-            body = request.body.decode('utf-8')
-            if body:
-                body = json.loads(body)
+            if request.body:
+                body = json.loads(request.body)
             else:
                 body = {}
         except Exception:
             body = {}
 
-        # Вычисляем request_hash
         request_hash = calculate_request_hash(request.method, request.path, body)
+        endpoint = f"{request.method} {request.path}"
 
-        # Проверяем существующий ключ
         try:
-            obj = IdempotencyKey.objects.get(user=user, key=key_value)
+            obj = IdempotencyKey.objects.get(user=request.user, key=key_value)
+            
+            # Check if expired
+            if obj.expires_at < timezone.now():
+                obj.delete()
+                raise IdempotencyKey.DoesNotExist()
+
+            # Key exists, check hash
             if obj.request_hash != request_hash:
-                # Хэш отличается → конфликт, возвращаем правильный HTTP статус
-                return Response(
-                    {"detail": "IDEMPOTENCY_CONFLICT"},
-                    status=status.HTTP_409_CONFLICT
+                return JsonResponse(
+                    {"code": "IDEMPOTENCY_CONFLICT", "message": "Idempotency key reused with different request content"},
+                    status=409
                 )
-            # Хэш совпал → возвращаем сохранённый ответ
-            return Response(obj.response_body, status=obj.response_status)
+
+            # Hash matches, return saved response if available
+            if obj.status_code:
+                return JsonResponse(obj.response_data, status=obj.status_code)
+            
+            return JsonResponse(
+                {"code": "IDEMPOTENCY_IN_PROGRESS", "message": "Request with this key is currently being processed"},
+                status=409
+            )
+
         except IdempotencyKey.DoesNotExist:
-            # Новый ключ → создаём объект
+            expires_at = timezone.now() + timedelta(hours=72)
             obj = IdempotencyKey.objects.create(
-                user=user,
+                user=request.user,
                 key=key_value,
+                endpoint=endpoint,
                 request_hash=request_hash,
-                request_method=request.method,
-                request_path=request.path,
-                request_body=body
+                expires_at=expires_at
             )
             request._idempotency_obj = obj
-            return Response({"detail": "IDEMPOTENCY_CONFLICT"}, status=status.HTTP_409_CONFLICT)
 
-    def process_response(self, request, response):
-        """
-        Сохраняем результат выполнения view в IdempotencyKey
-        """
-        obj = getattr(request, '_idempotency_obj', None)
-        if obj:
+        response = self.get_response(request)
+
+        # Save response for next time
+        if hasattr(request, '_idempotency_obj'):
+            obj = request._idempotency_obj
             try:
-                # Если DRF Response
-                data = getattr(response, 'data', None)
-                status_code = getattr(response, 'status_code', 200)
-                obj.response_body = data if data is not None else {}
-                obj.response_status = status_code
+                data = {}
+                if hasattr(response, 'data'):
+                    data = response.data
+                elif hasattr(response, 'content'):
+                    try:
+                        data = json.loads(response.content)
+                    except:
+                        data = {"content": str(response.content)}
+                
+                # Robust serialization for UUIDs/datetimes
+                obj.response_data = json.loads(json.dumps(data, default=str))
+                obj.status_code = response.status_code
                 obj.save()
             except Exception:
                 pass
+
         return response

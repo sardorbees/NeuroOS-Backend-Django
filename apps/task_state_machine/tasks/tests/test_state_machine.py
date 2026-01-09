@@ -1,6 +1,6 @@
 import pytest
-from tasks.models import Task, TaskState
-from tasks.state_machine import TaskStateMachine, InvalidTaskTransition
+from apps.task_state_machine.tasks.models import Task, TaskState
+from apps.task_state_machine.tasks.state_machine import TaskStateMachine, InvalidTaskTransition
 
 
 @pytest.mark.django_db

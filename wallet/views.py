@@ -1,103 +1,75 @@
-from rest_framework.views import APIView
+from rest_framework import generics, status
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
-from rest_framework import status
-from django.shortcuts import get_object_or_404
-from .serializers import WithdrawRequestSerializer, WithdrawalSerializer
-from .models import Withdrawal
-from .services import withdraw_request, approve_withdrawal, reject_withdrawal, pay_withdrawal, WithdrawalExists, InsufficientFunds, InvalidWithdrawalState
-
-
-class WithdrawRequestView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        serializer = WithdrawRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            withdrawal = withdraw_request(request.user, serializer.validated_data["amount"])
-        except WithdrawalExists:
-            return Response({"detail": "WITHDRAWAL_EXISTS"}, status=status.HTTP_409_CONFLICT)
-        except InsufficientFunds:
-            return Response({"detail": "INSUFFICIENT_FUNDS"}, status=status.HTTP_409_CONFLICT)
-
-        return Response(WithdrawalSerializer(withdrawal).data)
-
-
-class AdminApproveWithdrawalView(APIView):
-    permission_classes = [IsAdminUser]
-
-    def post(self, request, id):
-        withdrawal = get_object_or_404(Withdrawal, id=id)
-        try:
-            approve_withdrawal(withdrawal, request.user)
-        except InvalidWithdrawalState as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"status": "approved"})
-
-
-class AdminRejectWithdrawalView(APIView):
-    permission_classes = [IsAdminUser]
-
-    def post(self, request, id):
-        withdrawal = get_object_or_404(Withdrawal, id=id)
-        try:
-            reject_withdrawal(withdrawal, request.user)
-        except InvalidWithdrawalState as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"status": "rejected"})
-
-
-class AdminPayWithdrawalView(APIView):
-    permission_classes = [IsAdminUser]
-
-    def post(self, request, id):
-        withdrawal = get_object_or_404(Withdrawal, id=id)
-        try:
-            pay_withdrawal(withdrawal, request.user)
-        except InvalidWithdrawalState as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"status": "paid"})
-
-from rest_framework import generics, permissions
-from .models import WalletHistory
-from .serializers import WalletHistorySerializer
-from .pagination import WalletHistoryCursorPagination
-
-class WalletHistoryListView(generics.ListAPIView):
-    serializer_class = WalletHistorySerializer
-    pagination_class = WalletHistoryCursorPagination
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        user = self.request.user
-        types = [
-            'task_hold', 'task_release',
-            'withdraw_hold', 'withdraw_release', 'withdraw_paid',
-            'admin_correction'
-        ]
-        return WalletHistory.objects.filter(user=user, type__in=types)
-
-# wallet/views.py
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
+from .models import Ledger, Withdrawal
+from .serializers import LedgerSerializer, WithdrawalSerializer
+from .services import (
+    withdraw_request, approve_withdrawal, reject_withdrawal, 
+    pay_withdrawal, WalletServiceError, InsufficientFunds, 
+    WithdrawalExists, InvalidWithdrawalState
+)
 
-from .serializers import WithdrawSerializer
-from .services import withdraw
+class WalletHistoryView(generics.ListAPIView):
+    """GET /api/v1/wallet/history"""
+    serializer_class = LedgerSerializer
+    permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        return Ledger.objects.filter(user=self.request.user).order_by('-created_at')
 
-class WithdrawAPIView(APIView):
+class WithdrawalRequestView(APIView):
+    """POST /api/v1/wallet/withdraw"""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        serializer = WithdrawSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        amount = request.data.get('amount')
+        try:
+            withdrawal = withdraw_request(request.user, amount)
+            return Response(WithdrawalSerializer(withdrawal).data, status=status.HTTP_201_CREATED)
+        except WithdrawalExists:
+            return Response({"code": "WITHDRAWAL_EXISTS", "message": "Active withdrawal exists"}, status=status.HTTP_409_CONFLICT)
+        except InsufficientFunds:
+            return Response({"code": "INSUFFICIENT_FUNDS", "message": "Insufficient balance"}, status=status.HTTP_409_CONFLICT)
+        except WalletServiceError as e:
+            return Response({"code": "WALLET_ERROR", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        withdraw(
-            user=request.user,
-            amount=serializer.validated_data["amount"],
-        )
+class AdminWithdrawalApproveView(APIView):
+    """POST /api/v1/admin/withdrawals/{id}/approve"""
+    permission_classes = [IsAuthenticated]
 
-        return Response({"status": "ok"})
+    def post(self, request, id):
+        try:
+            withdrawal = approve_withdrawal(id, request.user)
+            return Response(WithdrawalSerializer(withdrawal).data)
+        except InvalidWithdrawalState as e:
+            return Response({"code": "INVALID_STATE", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"code": "ERROR", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+class AdminWithdrawalPayView(APIView):
+    """POST /api/v1/admin/withdrawals/{id}/pay"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        try:
+            withdrawal = pay_withdrawal(id, request.user)
+            return Response(WithdrawalSerializer(withdrawal).data)
+        except InvalidWithdrawalState as e:
+            return Response({"code": "INVALID_STATE", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"code": "ERROR", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+class AdminWithdrawalRejectView(APIView):
+    """POST /api/v1/admin/withdrawals/{id}/reject"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        try:
+            withdrawal = reject_withdrawal(id, request.user)
+            return Response(WithdrawalSerializer(withdrawal).data)
+        except InvalidWithdrawalState as e:
+            return Response({"code": "INVALID_STATE", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"code": "ERROR", "message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
