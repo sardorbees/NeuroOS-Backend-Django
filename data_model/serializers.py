@@ -7,18 +7,21 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = '__all__'
+        ref_name = 'DataModelUser'
 
 
 class TaskSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
         fields = '__all__'
+        ref_name = 'DataModelTask'
 
 
 class WithdrawalSerializer(serializers.ModelSerializer):
     class Meta:
         model = Withdrawal
         fields = '__all__'
+        ref_name = 'DataModelWithdrawal'
 
     def validate(self, data):
         user = data.get('user') or self.instance.user
@@ -41,3 +44,4 @@ class LedgerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ledger
         fields = '__all__'
+        ref_name = 'DataModelLedger'
