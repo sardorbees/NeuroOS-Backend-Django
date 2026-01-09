@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'idempotencykey',
     'api_errors',
     'audit',
+    'news',
     "product_defenation.apps.ProductDefenationConfig",
     'apps.task_state_machine.apps.TaskStateMachineConfig',
 ]
